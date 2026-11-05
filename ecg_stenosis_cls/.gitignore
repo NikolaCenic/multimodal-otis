@@ -1,0 +1,4 @@
+finetune/OTiS/otis_base.pth
+*.pth
+*.ckpt
+*__pycache__
