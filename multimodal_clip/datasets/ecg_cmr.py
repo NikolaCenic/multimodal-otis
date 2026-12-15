@@ -3,63 +3,102 @@ import torch
 from torch.utils.data import Dataset
 from multimodal_clip.datasets.utils import TrainSetting
 from typing import Optional
+UKBB_DIR = '/vol/space/projects/ukbb'
+UKBB_ECG_PROJECT = os.path.join(UKBB_DIR, 'projects', 'ecg')
+UKBB_CMRS = '/u/home/cen/ukbb_cmr'
+
+
 class ECGCMRDataset(Dataset):
-    def __init__(self,setting:TrainSetting, num_samples:Optional[int]=-1, task='LVM_regression_div300'):
+    def __init__(self, setting: TrainSetting, num_samples: Optional[int] = -1, task: Optional[str] = 'LVM_regression_div300'):
         """
         Args:
-            data_dir (str): Base directory containing the UKBB ECG+CMR matched dataset.
-            split (str): 'train', 'val', or 'test'.
-            task (str, optional): Downstream task name (e.g., 'CAD_all', 'BMI', 'diabetes_all').
-                                  If provided, labels will be loaded. Defaults to None.
+            setting (TrainSetting): Dataset split ('train', 'val', or 'test').
+            num_samples (int, optional): Optional cap on dataset length. Defaults to -1 (all).
+            task (str, optional): Downstream task name (e.g., 'LVM_regression_div300', 'CAD_all', 'BMI', 'diabetes_all').
+                                  If provided, labels will be loaded. Defaults to 'LVM_regression_div300'.
         """
-
+        self.setting = setting
         self.task = task
         self.num_samples = num_samples
-        # Load ECGs (Shape: [N, 12, 5000], Type: torch.Tensor)
-        self.ecgs = torch.load(f'/opt/data/ukbb/projects/ecgs/ecgs_{setting.value}_ecg_imaging_noBase_gn.pt')
-        
-        # Load CMRs (Length: N, Type: list of torch.Tensor)
-        self.cmrs = torch.load(f'/opt/data/ukbb/projects/ecgs/images_{setting.value}_ecg_imaging.pt')
-        
-        # Load IDs (Length: N, Type: list)
-        self.ids = torch.load(f'/opt/data/ukbb/projects/ecgs/{setting.value}_ids_ecg_imaging.pt')
-        with open('cardiac_ids_train.txt', 'w') as f:
-            f.writelines([f'{str(i)}\n' for i in self.ids])
-        # Load Labels if a task is specified
 
-        self.labels = torch.load(f'/opt/data/ukbb/projects/ecgs/labelsOneHot/labels_{setting.value}_{task}.pt')
- 
-        
-            
-        # Basic validation
-        self.ids = self.ids[:len(self.ecgs)]
-        assert len(self.ecgs) == len(self.cmrs) == len(self.ids), "Mismatch in dataset lengths"
-        assert len(self.labels) == len(self.ecgs), "Mismatch between labels and data lengths"
-        self.setting = setting
+        # Load aligned ECGs, CMRs, IDs, and labels for this split (1-to-1 indexed)
+        self.ecgs = torch.load(
+            f'{UKBB_ECG_PROJECT}/ecgs_{setting.value}_ecg_imaging_noBase_gn.pt',
+            map_location="cpu",
+            mmap=True,
+            weights_only=True,
+        )
+        self.cmrs = torch.load(
+            f'{UKBB_CMRS}/cmrs_{setting.value}_ecg_imaging_16_frames_middle_slice.pt',
+            map_location="cpu",
+            mmap=True,
+            weights_only=True,
+        )
+        raw_ecg_ids = torch.load(
+            f'{UKBB_ECG_PROJECT}/ids_{setting.value}_ecg_imaging.pt',
+            weights_only=False,
+        )
+        raw_labels = (
+            torch.load(
+                f'{UKBB_ECG_PROJECT}/labelsOneHot/labels_{setting.value}_{task}.pt',
+                map_location="cpu",
+                weights_only=True,
+            )
+            if task is not None
+            else None
+        )
+
+        assert len(self.ecgs) == len(self.cmrs) == len(raw_ecg_ids), (
+            "Mismatch between ecg, cmr, and id lengths"
+        )
+        if raw_labels is not None:
+            assert len(raw_labels) == len(self.ecgs), "Mismatch between labels and ecg data lengths"
+
+        # Filter invalid/missing regression labels (e.g. 0.0 LVM sentinels)
+        is_lvm_regression = task is not None and 'lvm_regression' in task.lower()
+        if raw_labels is not None:
+            valid_mask = ~torch.isnan(raw_labels).any(dim=-1) if raw_labels.ndim > 1 else ~torch.isnan(raw_labels)
+            if is_lvm_regression:
+                pos_mask = (raw_labels > 0).all(dim=-1) if raw_labels.ndim > 1 else (raw_labels > 0)
+                valid_mask = valid_mask & pos_mask
+            self.valid_indices = valid_mask.nonzero(as_tuple=True)[0].tolist()
+            self.labels = raw_labels[self.valid_indices]
+        else:
+            self.valid_indices = list(range(len(raw_ecg_ids)))
+            self.labels = None
+
+        self.ecg_ids = [int(raw_ecg_ids[i]) for i in self.valid_indices]
+
         self.print_summary()
 
     def print_summary(self):
         print(f"--- ECGCMRDataset Summary ---")
-        print(f"Source: /opt/data/ukbb/projects/ecgs/")
+        print(f"Source ECGs/Labels: {UKBB_ECG_PROJECT}")
+        print(f"Source CMRs: {UKBB_CMRS}")
         print(f"Setting: {self.setting.value}")
         print(f"Paired Modalities: ECG, CMR")
-        print(f"Dataset Size: {len(self.ecgs)}")
-        print(f"Regression Range: [{self.labels.min():.2f}, {self.labels.max():.2f}]")
+        print(f"Dataset Size: {len(self)} (total matched: {len(self.valid_indices)})")
+        if self.labels is not None and self.labels.is_floating_point():
+            print(f"Regression Range: [{self.labels.min():.2f}, {self.labels.max():.2f}]")
         print(f"-----------------------------")
 
     def __len__(self):
         if self.num_samples is not None and self.num_samples > 0:
-            return min(len(self.ecgs), self.num_samples)
-        return len(self.ecgs)
+            return min(len(self.valid_indices), self.num_samples)
+        return len(self.valid_indices)
 
     def __getitem__(self, idx):
-        ecg = self.ecgs[idx]
-        cmr = self.cmrs[idx]
-        patient_id = self.ids[idx]
-        label = self.labels[idx] 
-
-        
-        return {'ecg':ecg, 'cmr':cmr, 'patient_id':patient_id, 'label':label}
+        if idx < 0:
+            idx += len(self)
+        if idx < 0 or idx >= len(self):
+            raise IndexError(f"Index {idx} out of range for dataset of length {len(self)}")
+        raw_idx = self.valid_indices[idx]
+        ecg = self.ecgs[raw_idx]
+        cmr = self.cmrs[raw_idx].float()
+        item = {'ecg': ecg, 'cmr': cmr, 'id': self.ecg_ids[idx]}
+        if self.labels is not None:
+            item['label'] = self.labels[idx]
+        return item
 
 def plot_dataset_overview(dataset_cls, sample, save_path="ecg_cmr_overview.png", task_name="LVM Regression", task_type="Regression"):
     import matplotlib.pyplot as plt
@@ -194,13 +233,6 @@ def plot_dataset_overview(dataset_cls, sample, save_path="ecg_cmr_overview.png",
     print(f"Overview saved to {save_path}")
 
 if __name__ == "__main__":
-    setting=TrainSetting.VALID
-    ecgs = torch.load(f'/opt/data/ukbb/projects/ecgs/ecgs_{setting.value}_ecg_imaging_noBase_gn.pt')
-            
-    
-    cmrs = torch.load(f'/opt/data/ukbb/projects/ecgs/images_{setting.value}_ecg_imaging.pt')
-    print(cmrs[0].shape, ecgs[0].shape)
-    exit()
     dataset = ECGCMRDataset(setting=TrainSetting.VALID)
     sample = dataset[0]
     plot_dataset_overview(ECGCMRDataset, sample, save_path="ecg_cmr_overview.png", task_name=dataset.task, task_type="Regression" if "regression" in dataset.task.lower() else "Binary")
