@@ -98,3 +98,7 @@ data_files/
 raw_dataframes/
 *.dat
 patch_embeddings/
+
+# Local, not for version control
+.claude/
+*.ovpn
