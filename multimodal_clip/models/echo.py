@@ -4,6 +4,8 @@ import torch
 import torch.nn as nn
 from omegaconf import OmegaConf
 from multimodal_clip.models.utils import BASE_DIR, Shared
+import torch.nn.functional as F
+
 sys.path.insert(0, os.path.join(BASE_DIR, "echo2ecg"))
 
 from echo2ecg.echo.models.EchoViewAggregator import EchoViewAggregator
@@ -15,32 +17,33 @@ class EchoEncoder(Shared):
     def __init__(self,embedding_dim=512, tasks=[('LVEF', 3)]):
         super().__init__()
         self.tasks = tasks
-        self.encoder = load_echoprime_encoder()
         cfg = OmegaConf.create(torch.load(ECHO2ECG, weights_only=False)['cfg'])
-        self.echo_views_aggregator = EchoViewAggregator(cfg=cfg, embed_dim=512, num_tasks=len(tasks))
-        self.fc = nn.Linear(512, embedding_dim)
+        views_aggregator_dim = 512
+        self.echo_views_aggregator = EchoViewAggregator(cfg=cfg, embed_dim=views_aggregator_dim, num_tasks=len(tasks))
+        self.fc = nn.Linear(views_aggregator_dim, embedding_dim)
         
         if len(tasks) > 0:
             self.task_heads = nn.ModuleList([
                 nn.Sequential(
-                    nn.Linear(512, 256),
-                    nn.ReLU(),
-                    nn.Linear(256, task_nodes)
+                    nn.ReLU(),nn.Linear(views_aggregator_dim, task_nodes)
                 ) for _, task_nodes in tasks
             ])
 
-    def forward(self, x):
-
-        x = x.transpose(1, 2)
-        tokens = self.encoder(x)
+    def forward(self, tokens, num_views):
         # Aggregator expects (B, Views, D), MVIT returns (B, D)
+        
+        mask = torch.ones(tokens.shape[:2]).to(tokens.device)
+
+        for ind, num_views in enumerate(num_views):
+            mask[ind, :num_views] = 0
+        tokens = F.normalize(tokens, dim=-1)
         if len(self.tasks) > 0:
-            aggregated, tasks_embedings = self.echo_views_aggregator(tokens.unsqueeze(1))
+            aggregated, tasks_embedings = self.echo_views_aggregator(tokens, mask)
             aggregated = self.fc(aggregated)
             task_preds = torch.cat([self.task_heads[i](tasks_embedings[:, i, :]) for i in range( len(self.tasks))], dim=-1)
             return aggregated, task_preds
         else:
-            return self.fc(self.echo_views_aggregator(tokens.unsqueeze(1)))
+            return self.fc(self.echo_views_aggregator(tokens, mask))
 
 if __name__ == "__main__":
     print("Testing EchoEncoder...")

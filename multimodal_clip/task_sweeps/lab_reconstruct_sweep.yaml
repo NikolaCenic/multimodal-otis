@@ -1,0 +1,15 @@
+project: multimodal_clip
+name: LAB RECONSTRUCT LR SWEEP
+program: train_reconstruct.py
+method: grid
+metric:
+  name: Valid/mean_R2
+  goal: maximize
+parameters:
+  train.lr:
+    values: [1e-3, 1e-4]
+command:
+  - ${env}
+  - python
+  - ${program}
+  - ${args_no_hyphens}

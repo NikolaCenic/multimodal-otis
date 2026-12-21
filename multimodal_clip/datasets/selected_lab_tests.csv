@@ -1,0 +1,36 @@
+name,type,coverage_pct
+Glucose (Blood),regression,99.5
+Hemoglobin (Blood),regression,96.9
+Creatinine (Blood),regression,89.8
+Potassium (Blood),regression,89.8
+Urea Nitrogen (Blood),regression,89.8
+Sodium (Blood),regression,89.4
+Chloride (Blood),regression,89.2
+Hematocrit (Blood),regression,89.1
+Anion Gap (Blood),regression,88.6
+Bicarbonate,regression,88.6
+Platelet Count (Blood),regression,88.6
+White Blood Cells (Blood),regression,87.8
+MCH (Blood),regression,87.8
+MCHC (Blood),regression,87.8
+MCV (Blood),regression,87.8
+RDW,regression,87.8
+Red Blood Cells,regression,87.8
+Magnesium,regression,84.7
+Phosphate,regression,81.0
+"Calcium, Total",regression,80.8
+INR(PT) (Blood),regression,61.4
+PT (Blood),regression,61.4
+PTT (Blood),regression,59.7
+Troponin T,regression,35.7
+Asparate Aminotransferase (AST),regression,34.5
+Alanine Aminotransferase (ALT),regression,34.4
+"Bilirubin, Total (Blood)",regression,34.2
+Alkaline Phosphatase (Blood),regression,33.6
+"Creatine Kinase, MB Isoenzyme",regression,32.6
+Lactate (Blood),regression,25.3
+Myocardial Infarction,classification (binary),7.1
+Congestive Heart Failure,classification (binary),9.4
+Periphral Vascular Disease,classification (binary),1.9
+In-hospital Mortality,classification (binary),6.4
+All-cause Mortality-1 years,classification (binary),23.9

@@ -1,6 +1,6 @@
 # MultiModal CLIP for ECG and Medical Imaging
 
-This project implements a CLIP-based contrastive learning framework between ECG signals and other medical imaging modalities (Angiography, Echo, CMR).
+This project implements a CLIP-based contrastive learning framework between ECG signals and other medical imaging modalities (Angiography, Echo, CMR, Chest X-ray).
 
 ## Structure
 
@@ -20,6 +20,7 @@ To switch modalities:
 ```bash
 python train.py modality=echo
 python train.py modality=cmr
+python train.py modality=cxr   # MIMIC ECG <-> chest X-ray, RAD-DINO encoder; see datasets/ECG_CXR.md
 ```
 
 To override other parameters:

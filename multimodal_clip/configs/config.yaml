@@ -1,20 +1,25 @@
 defaults:
   - _self_
-  - modality: angiography
+  - modality: echo #angiography
 
 modality_y: ${modality.name}
 
 model:
-  freeze_y_encoder: false
-  embedding_dim: 512
+  freeze_y_encoder: true
+  embedding_dim: 192
   temperature: 0.07
   ecg_model_size: base
 
 train:
-  epochs: 10
-  batch_size: 8
+  epochs: 100
+  probe_steps: 1000  # online linear probe: steps per fit (re-initialized every eval, batch 1024)
+  batch_size:
   lr: 1e-4
+  warmup_ratio: 0.1  # linear lr warmup over the first 10% of steps, then per-step cosine decay
+  probe_lr: 1e-4
   weight_decay: 5e-5
-  num_samples: 100
+  clip_weight: 1
+  task_weight: 0.3
+  num_samples: -1
   num_workers: 8
-  val_check_interval: 200
+  eval_every_n_epochs:

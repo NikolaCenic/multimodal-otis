@@ -6,6 +6,7 @@ from multimodal_clip.models.ecg import ECGEncoder
 from multimodal_clip.models.angio import AngioEncoder
 from multimodal_clip.models.echo import EchoEncoder
 from multimodal_clip.models.cmr import CMREncoder
+from multimodal_clip.models.cxr import CXREncoder
 from multimodal_clip.models.lab_test import LabTestReconstructor
 from multimodal_clip.models.clip import CLIPModel
 
@@ -40,9 +41,9 @@ if __name__ == "__main__":
     print(f"CMREncoder output shape: {cmr_out.shape}")
 
     print("Testing LabTestReconstructor...")
-    lab_reconstructor = LabTestReconstructor(num_lab_tests=10, embedding_dim=embedding_dim)
+    lab_reconstructor = LabTestReconstructor(embedding_dim=embedding_dim)
     lab_out = lab_reconstructor(ecg_in)
-    print(f"LabTestReconstructor output shape: {lab_out.shape}")
+    print(f"LabTestReconstructor output: {lab_out.shape}")
 
     print("Testing CLIPModel (ECG + CMR)...")
     clip_model = CLIPModel(ecg_enc, cmr_enc, embedding_dim=embedding_dim)

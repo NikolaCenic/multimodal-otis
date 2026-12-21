@@ -7,15 +7,27 @@ import pandas as pd
 from torch.utils.data import Dataset
 from multimodal_clip.datasets.utils import TrainSetting, load_ecg
 from multimodal_clip.datasets.augmentations import ECGTransforms
-
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../echo2ecg')))
 from echo.utils.load_video import loadvideo_decord
+from torch.nn.utils.rnn import pad_sequence
 from util.echoprime import ECHOPRIME_MEAN, ECHOPRIME_STD, crop_and_scale
 
-ECG_ECHO_DATA_FILES = {TrainSetting.TRAIN: '/opt/data/echo-ecg/klinikum/ecg-echo/lvef_classification/train.csv',
-              TrainSetting.TEST: '/opt/data/echo-ecg/klinikum/ecg-echo/lvef_classification/test.csv',
-              TrainSetting.VALID: '/opt/data/echo-ecg/klinikum/ecg-echo/lvef_classification/val.csv',
-              }
+def get_clip_ecg_echo_klinikum(setting:TrainSetting):
+    if setting == TrainSetting.TRAIN:
+        setting_str = 'pretrain'
+    else:
+        setting_str = setting.value
+    return f'/opt/data/echo-ecg/klinikum/ecg-echo/processed/{setting_str}/paired_ecg_echo_n2n.csv'
+
+def get_clip_echo_embeddings(setting: TrainSetting):
+    if setting == TrainSetting.TRAIN:
+        setting_str = 'pretrain'
+    else:
+        setting_str = setting.value
+    return f'/opt/data/echo-ecg/klinikum/echo/embeddings/echoprime_echo_embeddings_unnorm_groupby_study_{setting_str}.pt'
+
+def get_lvef_ecg_echo_klinikum(setting:TrainSetting):
+    return f'/opt/data/echo-ecg/klinikum/ecg-echo/lvef_classification/{setting.value}.csv'
 
 def load_echo(path, num_frames=16, sampling_rate=2, img_size=224):
     out = loadvideo_decord(path, 'val', sampling_rate, num_frames, repeat_or_pad='pad')
@@ -32,48 +44,116 @@ def load_echo(path, num_frames=16, sampling_rate=2, img_size=224):
 
     return echo_augm
 
-class ECGEchoDataset(Dataset):
+
+class ECGEchoCLIPDataset(Dataset):
     def __init__(self, setting:TrainSetting, num_samples=None, ecg_augmentation=None):
         self.num_samples = num_samples
         self.setting = setting
         self.ecg_transform = ECGTransforms(
                                 augmentation=ecg_augmentation, setting=setting
                             )
+        self.data_file =  get_clip_ecg_echo_klinikum(self.setting)
+        self.echo_embeddings_path = get_clip_echo_embeddings(self.setting)
         self.load_samples()
         self.print_summary()
 
+    
     def load_samples(self):
-        df = pd.read_csv(ECG_ECHO_DATA_FILES[self.setting])
-        if self.num_samples is not None and self.num_samples > 0:
-            df = df.iloc[:self.num_samples]
-        self.samples = df.to_dict(orient="records")
+        df = pd.read_csv(self.data_file)
+        self.echo_features = torch.load(self.echo_embeddings_path, map_location='cpu')
+        
+        for (echo_study_id, _), group in df.groupby(['echo_study_id', 'ecg_filepath']):
+            assert len(group) == len(self.echo_features[echo_study_id]), f'{len(group)}, {len(self.echo_features[echo_study_id])}'
+        cols = ['ecg_filepath', 'echo_study_id']
+        self.samples = df[cols].drop_duplicates().to_dict(orient="records")
 
     def print_summary(self):
-        labels = [s['lvef_class'] for s in self.samples]
-        dist = {k: labels.count(k) for k in set(labels)}
         print(f"--- ECGEchoDataset Summary ---")
-        print(f"Source: /opt/data/echo-ecg/klinikum/ecg-echo/lvef_classification/")
+        print(f"Source: {self.data_file}")
         print(f"Setting: {self.setting.value}")
         print(f"Paired Modalities: ECG, Echo")
         print(f"Dataset Size: {len(self.samples)}")
-        print(f"Binary Distribution: {dist}")
         print(f"------------------------------")
 
     def __len__(self):
+        if self.num_samples >= 0:
+            return min(len(self.samples), self.num_samples)        
         return len(self.samples)
-    def load_and_transform_ecg(self, sample):
-        ecg = load_ecg(sample['ecg_filename'])
+    
+    def load_and_transform_ecg(self, path):
+        ecg = load_ecg(path)
         return self.ecg_transform(ecg,sampling_rate=500 , ecg_length_seconds=10) 
+    
+    @staticmethod
+    def collate_fn_(batch):
+            ecg = torch.stack([s['ecg'] for s in batch]).float()
+            num_echo_views = [len(s['echo']) for s in batch]
+            max_len = max(s['echo'].shape[0] for s in batch)
+
+            echo = torch.stack([
+                torch.cat([
+                    s['echo'],
+                    torch.zeros(max_len - len(s['echo']), s['echo'].shape[1])
+                ], dim=0)
+                for s in batch
+            ]).float()
+            return {
+                'ecg':ecg,
+                'echo':echo,
+                'num_views':num_echo_views,
+            }
     def __getitem__(self, idx):
         sample = self.samples[idx]
-        # ecg: 12 leads, 5000 timepoints
-        ecg = self.load_and_transform_ecg(sample)
-        # echo: N=16 frames, 3 channels, 224x224
-        echo = load_echo(sample['echo_filename'])
+        ecg = self.load_and_transform_ecg(sample['ecg_filepath'])
+        echo_features = self.echo_features[sample['echo_study_id']]
+
         return {'ecg':ecg,
-                'echo':echo,
+                'echo':echo_features,
+                }
+
+
+    
+class ECGLVEFDataset(Dataset):
+    def __init__(self, setting:TrainSetting, num_samples=None, ecg_augmentation=None):
+            self.num_samples = num_samples
+            self.setting = setting
+            self.ecg_transform = ECGTransforms(
+                                    augmentation=ecg_augmentation, setting=setting
+                                )
+            self.data_file =  get_lvef_ecg_echo_klinikum(self.setting)
+            self.load_samples()
+            self.print_summary()
+    
+        
+    def load_samples(self):
+        self.samples = pd.read_csv(self.data_file).to_dict(orient="records")
+    
+    
+    def __len__(self):
+            return len(self.samples)
+        
+    def load_and_transform_ecg(self, path):
+            ecg = load_ecg(path)
+            return self.ecg_transform(ecg,sampling_rate=500 , ecg_length_seconds=10) 
+    def print_summary(self):
+        print(f"--- ECGLVEFDataset Summary ---")
+        print(f"Source: {self.data_file}")
+        print(f"Setting: {self.setting.value}")
+        print(f"Dataset Size: {len(self.samples)}")
+        print(f"------------------------------")
+        labels = [s['lvef_class'] for s in self.samples]
+        dist = {k: labels.count(k) for k in set(labels)}
+        print(f"Binary Distribution: {dist}")
+    
+    def __getitem__(self, idx):
+        sample = self.samples[idx]
+        ecg = self.load_and_transform_ecg(sample['ecg_filename'])
+        return {'ecg':ecg,
                 'lvef_raw':sample['lvef_raw'],
-                'lvef_class':sample['lvef_class']}
+                'lvef_class':sample['lvef_class']
+                }
+
+
 
 def plot_dataset_overview(dataset_cls, sample, save_path="ecg_echo_overview.png", task_name="LVEF Classification", task_type="Binary"):
     import matplotlib.pyplot as plt
@@ -81,16 +161,12 @@ def plot_dataset_overview(dataset_cls, sample, save_path="ecg_echo_overview.png"
     import numpy as np
 
     ecg = sample['ecg']
-    echo = sample['echo']
     
-    # Unnormalize echo for visualization
-    echo = echo * ECHOPRIME_STD.view(1, 3, 1, 1) + ECHOPRIME_MEAN.view(1, 3, 1, 1)
-    echo = torch.clamp(echo / 255.0, 0, 1)
 
-    fig = plt.figure(figsize=(20, 45))
+    fig = plt.figure(figsize=(20, 30))
     fig.suptitle(f"Task: {task_name} ({task_type})", fontsize=24, y=0.97)
     
-    gs = gridspec.GridSpec(3, 1, height_ratios=[1, 1.5, 1], hspace=0.3)
+    gs = gridspec.GridSpec(2, 1, height_ratios=[1, 1], hspace=0.3)
 
     # Plot 12-lead ECG
     gs_ecg = gridspec.GridSpecFromSubplotSpec(12, 1, subplot_spec=gs[0], hspace=0)
@@ -104,31 +180,28 @@ def plot_dataset_overview(dataset_cls, sample, save_path="ecg_echo_overview.png"
         if lead < 11:
             ax.set_xticks([])
 
-    # Plot 16 frames of Echo
-    gs_echo = gridspec.GridSpecFromSubplotSpec(4, 4, subplot_spec=gs[1])
-    T = min(echo.shape[0], 16)
-    for i in range(16):
-        ax = fig.add_subplot(gs_echo[i])
-        if i < T:
-            frame = echo[i].permute(1, 2, 0).numpy()
-            if frame.shape[-1] == 1:
-                ax.imshow(frame.squeeze(-1), cmap='gray')
-            else:
-                ax.imshow(frame)
-        ax.axis('off')
 
     settings = [TrainSetting.TRAIN, TrainSetting.VALID, TrainSetting.TEST]
     dist_data = {}
-    for s in settings:
-        try:
-            ds = dataset_cls(setting=s, num_samples=None)
-            labels = [samp['lvef_class'] for samp in ds.samples]
-            dist_data[s.value] = {k: labels.count(k) for k in set(labels)}
-        except Exception as e:
-            print(f"Warning: Could not load {s.value} set: {e}")
+    if dataset_cls == ECGLVEFDataset:
+        for s in settings:
+            try:
+                ds = dataset_cls(setting=s, num_samples=None)
+                labels = [samp['lvef_class'] for samp in ds.samples]
+                dist_data[s.value] = {k: labels.count(k) for k in set(labels)}
+            except Exception as e:
+                print(f"Warning: Could not load {s.value} set: {e}")
+    elif dataset_cls == ECGEchoCLIPDataset:
+        for s in settings:
+            try:
+                ds = dataset_cls(setting=s, num_samples=None)
+                count = len(ds.samples)
+                dist_data[s.value] = {"Paired Samples": count}
+            except Exception as e:
+                print(f"Warning: Could not load {s.value} set: {e}")
 
     # Plot Distribution and Table
-    gs_dist = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=gs[2], width_ratios=[1.5, 1], wspace=0.3)
+    gs_dist = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=gs[1], width_ratios=[1.5, 1], wspace=0.3)
     ax_bar = fig.add_subplot(gs_dist[0])
     ax_tab = fig.add_subplot(gs_dist[1])
     
@@ -142,7 +215,8 @@ def plot_dataset_overview(dataset_cls, sample, save_path="ecg_echo_overview.png"
         for i, cls in enumerate(classes):
             counts = [dist_data.get(s.value, {}).get(cls, 0) for s in settings]
             offset = (i - len(classes)/2 + 0.5) * width
-            ax_bar.bar(x + offset, counts, width, label=f'Class {cls}')
+            label = f'Class {cls}' if dataset_cls == ECGLVEFDataset else cls
+            ax_bar.bar(x + offset, counts, width, label=label)
 
         ax_bar.set_ylabel('Counts')
         ax_bar.set_title('Dataset Distribution')
@@ -156,7 +230,7 @@ def plot_dataset_overview(dataset_cls, sample, save_path="ecg_echo_overview.png"
             row.append(sum(row))
             cell_text.append(row)
         
-        cols = [f'Class {cls}' for cls in classes] + ['Total']
+        cols = [(f'Class {cls}' if dataset_cls == ECGLVEFDataset else cls) for cls in classes] + ['Total']
         rows = [s.value.capitalize() for s in settings]
         
         ax_tab.axis('off')
@@ -169,7 +243,9 @@ def plot_dataset_overview(dataset_cls, sample, save_path="ecg_echo_overview.png"
     print(f"Overview saved to {save_path}")
 
 if __name__ == "__main__":
-    dataset = ECGEchoDataset(setting=TrainSetting.VALID, num_samples=1)
-    sample = dataset[0]
-    plot_dataset_overview(ECGEchoDataset, sample, save_path="ecg_echo_overview.png", task_name="LVEF Classification", task_type="Binary")
+    dataset1 = ECGEchoCLIPDataset(setting=TrainSetting.TRAIN)
+    dataset2 = ECGLVEFDataset(setting=TrainSetting.TRAIN)
+    
+    plot_dataset_overview(ECGEchoCLIPDataset, dataset1[0], save_path="ecg_echo_clip_overview.png", task_name="LVEF Classification", task_type="Binary")
+    plot_dataset_overview(ECGLVEFDataset, dataset2[0], save_path="ecg_lvef_overview.png", task_name="LVEF Classification", task_type="Binary")
         

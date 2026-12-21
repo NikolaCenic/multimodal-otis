@@ -1,0 +1,17 @@
+project: multimodal_clip
+name: ECHO TUNE
+program: train.py
+method: grid
+metric:
+  name: Valid/step_loss
+  goal: minimize
+parameters:
+  modality:
+    value: echo
+  train.lr:
+    values: [3e-5, 3e-6]
+command:
+  - ${env}
+  - python
+  - ${program}
+  - ${args_no_hyphens}

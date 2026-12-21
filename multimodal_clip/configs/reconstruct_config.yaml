@@ -1,10 +1,15 @@
 model:
   embedding_dim: 512
-  
+  ecg_model_size: base
+
 train:
-  epochs: 10
-  batch_size: 8
-  lr: 1e-4
-  weight_decay: 0.05
-  num_samples: 100
-  num_workers: 2
+  epochs: 20
+  batch_size: 96
+  accumulate_steps: 1
+  lr: 3e-5
+  warmup_ratio: 0.1
+  weight_decay: 1e-5
+  grad_clip: 5.0
+  huber_beta: 1.0
+  num_samples: -1
+  num_workers: 8

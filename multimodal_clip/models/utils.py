@@ -16,6 +16,8 @@ WEIGHTS = {'EchoPrime':'/home/nikolac/multimodal-otis/echo2ecg/echoprime_weights
 
 class Shared(nn.Module):
     def freeze_encoder(self):
+        if not hasattr(self, 'encoder'):
+            return
         for p in self.encoder.parameters():
             p.requires_grad = False
         print(f'Encoder of CMREncoder frozen!')

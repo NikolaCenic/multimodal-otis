@@ -3,7 +3,7 @@
 
 SWEEP_ID=$1
 echo "Sweep ID: $SWEEP_ID"
-gpus=(0 1 6 7)
+gpus=(0 1)
 
 # Start sweep agents in tmux sessions
 for gpu in "${gpus[@]}"; do

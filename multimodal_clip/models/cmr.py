@@ -17,9 +17,10 @@ class CMREncoder(Shared):
         if isinstance(last_layer, nn.Sequential):
             last_layer = last_layer[-1]
         out_size  = last_layer.out_features
-        self.fc = nn.Linear(out_size, embedding_dim)
-        
-        self.regression_head = nn.Linear(embedding_dim, 1)
+        self.clip_projector = nn.Linear(out_size, embedding_dim)
+        self.regression_head = nn.Sequential(
+                            nn.ReLU(),nn.Linear(out_size, 1),
+                        )
 
         
     def forward(self, x):
@@ -45,9 +46,10 @@ class CMREncoder(Shared):
             x = F.pad(x, (pad_w_l, pad_w_r, pad_h_t, pad_h_b, 0, pad_t), mode='constant', value=0)
         
         # Forward through CMR encoder
-        features = self.fc(self.encoder(x))
+        features = self.encoder(x)
+        clip_vector = self.clip_projector(features)
         preds = self.regression_head(features).squeeze(-1)
-        return features, preds
+        return clip_vector, preds
 
 if __name__ == "__main__":
     def count_params(model):

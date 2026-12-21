@@ -15,16 +15,16 @@ class ECGEncoder(nn.Module):
         self.size = size
         if size == 'base':
             self.model = otis_base(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, global_pool=True)
-            self.fc = nn.Linear(192, embedding_dim)
+            self.projector = nn.Linear(192, embedding_dim)
         elif size == 'small':
             self.model = otis_small(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, global_pool=True)
-            self.fc = nn.Linear(256, embedding_dim)
+            self.projector = nn.Linear(256, embedding_dim)
         elif size == 'large':
             self.model = otis_large(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, global_pool=True)
-            self.fc = nn.Linear(320, embedding_dim)
+            self.projector = nn.Linear(320, embedding_dim)
         elif size == 'huge':
             self.model = otis_huge(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, global_pool=True)
-            self.fc = nn.Linear(448, embedding_dim)
+            self.projector = nn.Linear(448, embedding_dim)
         else:
             raise ValueError(f"Unknown size: {size}")
             
@@ -47,7 +47,7 @@ class ECGEncoder(nn.Module):
     def forward(self, x):
         x = x.unsqueeze(1)
         x = self.model(x)
-        x = self.fc(x)
+        x = self.projector(x)
         return x
 
 if __name__ == "__main__":

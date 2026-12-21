@@ -1,0 +1,9 @@
+name: cxr
+# ECG-CXR pair splits written by datasets/prepare_ecg_cxr_data.py
+data_dir: /opt/data/mimic/ecg-cxr/splits
+# Keep only pairs with |ECG time - CXR time| <= this many hours (pairs were collected at <= 24h)
+max_time_diff_hours: 24
+# Precomputed RAD-DINO (microsoft/rad-dino) CLS features of all MIMIC-CXR images
+# (features_cls.npy + done.npy + index.csv, from /opt/data/mimic-cxr/extract_cxr_embeddings.py).
+# The CXR side is always these frozen features + a trainable linear projection.
+embeddings_dir: /opt/data/mimic-cxr/embeddings/rad-dino

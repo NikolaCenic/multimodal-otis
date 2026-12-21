@@ -271,7 +271,6 @@ class MILDataset(BaseDataset):
     def get_view_data(self, df_row):
         return {
             "mmap_path": df_row["mmap_path"],
-            # "nifti":df_row["mmap_path"].replace('MMAPS_XA_Files','FILTERED_NIFTI_XA_Files').replace('.dat', '.nii.gz'),
             "key_frame": self.get_key_frame(df_row["key_frame"],
                                             doctors_key_frame = df_row["doctors_key_frame"], 
                                             total_frames=df_row["shape"][0]),
