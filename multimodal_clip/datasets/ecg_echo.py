@@ -5,7 +5,7 @@ import numpy as np
 import torch
 import pandas as pd
 from torch.utils.data import Dataset
-from multimodal_clip.datasets.utils import TrainSetting, load_ecg
+from multimodal_clip.datasets.utils import TrainSetting, klinikum_to_500hz, load_ecg
 from multimodal_clip.datasets.augmentations import ECGTransforms
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../echo2ecg')))
 from echo.utils.load_video import loadvideo_decord
@@ -81,7 +81,7 @@ class ECGEchoCLIPDataset(Dataset):
         return len(self.samples)
     
     def load_and_transform_ecg(self, path):
-        ecg = load_ecg(path)
+        ecg = klinikum_to_500hz(load_ecg(path))
         return self.ecg_transform(ecg,sampling_rate=500 , ecg_length_seconds=10) 
     
     @staticmethod
@@ -133,7 +133,7 @@ class ECGLVEFDataset(Dataset):
             return len(self.samples)
         
     def load_and_transform_ecg(self, path):
-            ecg = load_ecg(path)
+            ecg = klinikum_to_500hz(load_ecg(path))
             return self.ecg_transform(ecg,sampling_rate=500 , ecg_length_seconds=10) 
     def print_summary(self):
         print(f"--- ECGLVEFDataset Summary ---")
