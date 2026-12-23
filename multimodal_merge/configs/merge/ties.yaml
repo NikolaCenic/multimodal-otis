@@ -1,0 +1,4 @@
+name: ties
+density: 0.2  # fraction of each encoder's weight changes to keep (the largest ones)
+scale: 1.0  # factor on the merged change; tune on val
+base_path: null  # null = the original pretrained OTiS

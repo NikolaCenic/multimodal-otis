@@ -1,0 +1,12 @@
+# @package _global_
+# Klinikum LVEF classification: 3 exclusive classes (<= 40, 41-49, >= 50), one ECG per patient, 751 / 564 / 562 ECGs.
+# `tasks` and the stay / HF options in data are for MIMIC only and are ignored.
+dataset_name: lvef
+data:
+  data_dir: /opt/data/echo-ecg/klinikum/ecg-echo/lvef_classification
+  balanced_train: false  # true = train_balanced.csv (294 ECGs, 98 per class)
+  resample: true  # bring the 1000 Hz ECGs (80%) to 500 Hz, the rate OTiS expects
+train:
+  epochs: 50  # only 12 steps per epoch
+  pos_weight: balanced  # here: class weights of the cross-entropy, inverse to the class frequency
+  early_stopping_patience: 10

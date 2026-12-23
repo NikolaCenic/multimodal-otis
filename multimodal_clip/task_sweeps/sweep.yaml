@@ -1,0 +1,18 @@
+project: multimodal_clip
+name: TUNE ECHO, ANGIO, CXR - 4 LRs
+program: train.py
+method: grid
+metric:
+  name: Valid/step_loss
+  goal: minimize
+parameters:
+  modality:
+    values: [echo, angiography, cxr]
+  train.lr:
+    values: [3e-4, 1e-4, 3e-5, 1e-5]
+
+command:
+  - ${env}
+  - python
+  - ${program}
+  - ${args_no_hyphens}

@@ -646,12 +646,17 @@ batch_sizes = {'unfrozen_encoder':
                
 import random
 
+# Default number of training epochs per modality, used when train.epochs is not set.
+epochs_defaults = {'angiography': 150,
+                   'echo': 100,
+                   'cxr': 20}
+
 # How often (in epochs) to run validation + online linear probe + checkpointing,
 # used when train.eval_every_n_epochs is not set. The last epoch is always evaluated.
 eval_every_n_epochs_defaults = {'echo': 5,
-                                'angiography': 5,
-                                'cmr': 5,
-                                'cxr': 5}
+                                'angiography': 4,
+                                'cmr': 1,
+                                'cxr': 1}
 
 
 def generate_run_id(length=6):
@@ -685,6 +690,8 @@ def train(cfg: DictConfig):
     logger.info(f"Training configuration:\n{OmegaConf.to_yaml(cfg)}")
     if cfg.train.batch_size is None:
         cfg.train.batch_size = batch_sizes['frozen_encoder' if cfg.model.freeze_y_encoder else 'unfrozen_encoder'][cfg.modality_y]
+    if cfg.train.epochs is None:
+        cfg.train.epochs = epochs_defaults[cfg.modality_y]
     timestamp = datetime.now().strftime("%d_%m_%Y-%H-%M")
     run_name = f"{cfg.modality_y}_{run_id}_{timestamp}"
     output_dir = os.path.join("checkpoints", run_name)

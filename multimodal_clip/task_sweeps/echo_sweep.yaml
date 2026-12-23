@@ -1,5 +1,5 @@
 project: multimodal_clip
-name: ECHO TUNE
+name: ECHO - 1e-5 & 1e-6
 program: train.py
 method: grid
 metric:
@@ -9,7 +9,7 @@ parameters:
   modality:
     value: echo
   train.lr:
-    values: [3e-5, 3e-6]
+    values: [1e-5, 1e-6]
 command:
   - ${env}
   - python

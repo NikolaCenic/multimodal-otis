@@ -7,7 +7,7 @@ metric:
   goal: maximize
 parameters:
   train.lr:
-    values: [1e-3, 1e-4]
+    values: [1e-3, 3e-4, 1e-4, 3e-5]
 command:
   - ${env}
   - python

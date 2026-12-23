@@ -1,0 +1,8 @@
+name: regmean
+alpha: 0.9  # factor on the off-diagonal Gram entries; smaller = more regularised, 1 = none; tune on val
+# Unlabelled training ECGs for the Gram matrices:
+#   own    each encoder's CLIP training ECGs, found from its name in modality_paths (angio* | cxr* | echo* | lab*)
+#   mimic  the MIMIC training ECGs of the disease tasks for every encoder
+#   {name: source}  per encoder: angio | cxr | echo | lab | mimic, or a csv with an ECG path column
+gram_ecgs: own
+gram_num_samples: 1000  # ECGs per encoder

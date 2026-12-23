@@ -11,7 +11,7 @@ model:
   ecg_model_size: base
 
 train:
-  epochs: 100
+  epochs:  # defaults per modality in train.py (angiography 150, echo 100, cxr 20)
   probe_steps: 1000  # online linear probe: steps per fit (re-initialized every eval, batch 1024)
   batch_size:
   lr: 1e-4

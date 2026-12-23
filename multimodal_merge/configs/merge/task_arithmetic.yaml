@@ -1,0 +1,3 @@
+name: task_arithmetic
+scale: 0.4  # W = W_base + scale * sum of the encoders' weight changes; tune on val. 1/N = plain average
+base_path: null  # null = the original pretrained OTiS

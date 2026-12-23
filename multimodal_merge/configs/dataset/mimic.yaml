@@ -1,0 +1,3 @@
+# @package _global_
+# MIMIC disease labels (multi-label), see tasks and data in config.yaml
+dataset_name: mimic

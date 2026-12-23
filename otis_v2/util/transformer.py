@@ -270,7 +270,17 @@ class AxialRoPEAttention(nn.Module):
 
         # Fused scaled-dot-product attention (Flash / mem-efficient kernels).
         # When qk_norm is on, self.scale=1.0; otherwise the standard 1/sqrt(d).
-        if self.attention_sink:
+        if self.attention_sink and attn_mask is None and not self.collect_attn:
+            # Same scores as with the sink mask below, but without a mask: its gradient is materialised as a full
+            # (B, num_heads, N_total, N_total + 1) tensor, and it rules out the Flash kernel. The sink score goes
+            # into an extra dimension instead: q = 1, k = 0 for real tokens and sink_logit / scale for the sink.
+            k, v = _append_sink_kv(k, v)
+            sink = (self.sink_logit.to(k.dtype) / self.scale).view(1, -1, 1, 1).expand(B, -1, 1, 1)
+            q = torch.cat([q, q.new_ones(B, self.num_heads, N_total, 1)], dim=-1)
+            k = torch.cat([k, torch.cat([k.new_zeros(B, self.num_heads, N_total, 1), sink], dim=2)], dim=-1)
+            v = F.pad(v, (0, 1))
+            sdpa_mask = None
+        elif self.attention_sink:
             k, v = _append_sink_kv(k, v)
             sdpa_mask = _sdpa_mask_with_sink(
                 attn_mask, self.sink_logit, B, self.num_heads, N_total, q,
@@ -303,6 +313,7 @@ class AxialRoPEAttention(nn.Module):
                 dropout_p=dropout_p,
                 scale=self.scale,
             )  # (B, num_heads, N_total, head_dim)
+            out = out[..., :self.head_dim]  # drop the extra sink dimension, if any
             # SDPA does not return attention weights; leave attn_map unset.
             self.attn_map = None
 

@@ -1,0 +1,4 @@
+name: token_attention
+merge_tokens: 8  # average this many neighbouring time patches per lead; <= 1 = off
+num_heads: null  # null = as in OTiS (3 for base)
+attn_dropout: 0.0

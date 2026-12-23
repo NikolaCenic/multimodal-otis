@@ -8,8 +8,6 @@ metric:
 parameters:
   modality:
     value: angiography
-  train.epochs: 
-    values: [150]
   train.lr:
     values: [1e-4, 1e-5]
 

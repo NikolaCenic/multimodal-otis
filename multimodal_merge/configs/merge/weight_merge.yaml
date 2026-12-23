@@ -1,0 +1,5 @@
+name: weight_merge
+granularity: global  # global | block | block_attn_mlp
+init_lambdas: null  # null = 1/N each, or one number, or one per encoder
+learn_lambdas: true
+base_path: null  # null = the original pretrained OTiS

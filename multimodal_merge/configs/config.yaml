@@ -1,0 +1,54 @@
+# From the repo root, e.g.:
+#   python -m multimodal_merge.train merge=feature_concat 'modality_paths={cxr: /a.pth, echo: /b.pth}'
+#   python -m multimodal_merge.train merge=weight_merge merge.granularity=block 'tasks=[diabetes,acute_mi]' ...
+# LVEF classification (Klinikum) instead of the MIMIC disease labels:
+#   python -m multimodal_merge.train dataset=lvef merge=feature_concat ...
+# Tune a merging hyperparameter on val, without looking at the test set:
+#   python -m multimodal_merge.train -m merge=task_arithmetic merge.scale=0.2,0.4,0.6,0.8,1.0 eval_test=false ...
+defaults:
+  - _self_
+  # prediction_mean | feature_mean | feature_concat | token_attention | weight_merge | task_arithmetic | ties |
+  # regmean | single
+  - merge: feature_concat
+  - dataset: mimic  # mimic | lvef; lvef changes some data and train defaults below, see dataset/lvef.yaml
+
+# {name: ECG encoder checkpoint}, any number of encoders. null as a path = the original pretrained OTiS.
+# If you fill in names here instead, use e.g. '+modality_paths.lab=/c.pth' or '~modality_paths.cxr' to change them.
+modality_paths: ???
+
+# 'all' = the 12 core tasks, or a list of names. Also available: acute_mi_no_type2 (use it instead of acute_mi).
+tasks: all
+
+model:
+  otis_size: base
+  # The encoders are always frozen.
+  classifier: linear  # linear (linear probe) | mlp
+  hidden_dims: [256]  # mlp only: one entry per hidden layer
+  dropout: 0.0
+
+data:
+  data_dir: /opt/data/mimic/ecg_tasks
+  preprocess: true  # baseline removal and normalisation, as in the CLIP training; false = stored ECGs as they are
+  num_samples_train: null  # train on a fixed random subset of this many ECGs; null = all
+  num_samples_eval: null  # same for val and test
+  max_hours_since_arrival: null  # e.g. 24: only ECGs from the first 24 h of the stay
+  first_ecg_per_stay_train: false
+  first_ecg_per_stay_eval: false  # val and test
+  mask_unknown_hf_type: true  # systolic_heart_failure is unknown, not 0, where HF was coded without its type
+  num_workers: 16
+
+train:
+  seed: 42
+  epochs: 5
+  batch_size: 64
+  lr: 1e-3
+  lambda_lr: 1e-2  # weight_merge lambdas (no weight decay)
+  weight_decay: 1e-4
+  warmup_ratio: 0.1
+  grad_clip: 5.0
+  pos_weight: none  # none | balanced (weights positives by negatives / positives of the training set)
+  early_stopping_patience: null  # epochs without a better val macro ROC-AUC
+  amp: true  # bfloat16 autocast on GPU
+
+eval_test: true  # evaluate the best checkpoint on the test split at the end
+output_dir: checkpoints  # a new folder per run is created here

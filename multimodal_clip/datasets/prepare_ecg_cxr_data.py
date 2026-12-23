@@ -23,10 +23,11 @@ Matching rules
 
 Splits
 ------
-Patient-level 70/15/15. Subjects that are already in the ECG-lab-test splits
-(/opt/data/mimic/ecg-lab-test/splits_all_tests) keep that assignment, so an ECG
-encoder pretrained on ECG-CXR never sees lab-test val/test patients. Remaining
-subjects are shuffled (seed 42) and split 70/15/15.
+Patient-level, from the shared held-out subject lists in
+/opt/data/mimic/subject_splits (the val/test subjects of the ECG-lab-test splits,
+see subject_splits.py). Subjects in those lists go to val/test, all others to
+train, so an ECG encoder pretrained on ECG-CXR never sees lab-test val/test
+patients.
 
 Usage
 -----
@@ -36,15 +37,15 @@ Usage
 import argparse
 import os
 
-import numpy as np
 import pandas as pd
+
+from multimodal_clip.datasets.subject_splits import assign_subject_splits
 
 ECG_RECORDS = '/opt/data/mimic/ecg/raw/record_list.csv'
 READY_ECGS = '/opt/data/mimic/ecg/processed'
 CXR_META = '/opt/data/mimic/cxr/mimic-cxr-2.0.0-metadata.csv.gz'
 CXR_CHEXPERT = '/opt/data/mimic/cxr/mimic-cxr-2.0.0-chexpert.csv.gz'
 PATIENTS = '/opt/data/mimic/hosp/patients.csv.gz'
-LAB_TEST_SPLITS_DIR = '/opt/data/mimic/ecg-lab-test/splits_all_tests'
 DEFAULT_OUT_DIR = '/opt/data/mimic/ecg-cxr/splits'
 
 FRONTAL_VIEWS = {'PA': 0, 'AP': 1}  # value = preference rank
@@ -112,27 +113,6 @@ def match(ecg, cxr, max_hours):
     return pairs.reset_index(drop=True)
 
 
-def assign_splits(pairs, seed=42):
-    """Patient-level split; reuse ECG-lab-test assignments where a subject already has one."""
-    subject_split = {}
-    for split in SPLITS:
-        path = os.path.join(LAB_TEST_SPLITS_DIR, f'{split}.csv')
-        if os.path.isfile(path):
-            for s in pd.read_csv(path, usecols=['subject_id'])['subject_id'].unique():
-                subject_split[int(s)] = split
-    subjects = pairs['subject_id'].unique()
-    reused = sum(int(s) in subject_split for s in subjects)
-    rng = np.random.RandomState(seed)
-    new_subjects = rng.permutation([s for s in subjects if int(s) not in subject_split])
-    n_test = int(len(new_subjects) * 0.15)
-    n_val = int(len(new_subjects) * 0.15)
-    for i, s in enumerate(new_subjects):
-        subject_split[int(s)] = 'test' if i < n_test else ('val' if i < n_test + n_val else 'train')
-    print(f'  Subjects: {len(subjects)} ({reused} reuse the lab-test split, {len(new_subjects)} newly assigned)')
-    pairs['split'] = pairs['subject_id'].map(lambda s: subject_split[int(s)])
-    return pairs
-
-
 def summarize(pairs, out_dir):
     lines = ['# MIMIC ECG-CXR pairs', '']
     lines.append('| split | pairs | ECGs | CXR studies | subjects | median dt (h) |')
@@ -171,7 +151,7 @@ def prepare(max_hours, out_dir):
         pairs.to_csv(all_path, index=False)
         print(f'Saved {len(pairs)} pairs to {all_path}')
 
-    pairs = assign_splits(pairs)
+    pairs['split'] = assign_subject_splits(pairs['subject_id'])
     for split in SPLITS:
         d = pairs[pairs.split == split]
         assert set(d.subject_id).isdisjoint(set(pairs[pairs.split != split].subject_id))

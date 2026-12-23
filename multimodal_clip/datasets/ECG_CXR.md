@@ -51,17 +51,18 @@
    for InfoNCE). Val/test always use the ECG closest in time. `modality.max_time_diff_hours`
    narrows the window at load time (e.g. 6h) without re-running the prep.
 4. **Labels**: CheXpert labels (`mimic-cxr-2.0.0-chexpert.csv.gz`) are attached per CXR study.
-5. **Splits**: patient-level 70/15/15. Subjects already in the ECG-lab-test splits keep that
-   assignment, so a CLIP-pretrained ECG encoder never sees lab-test val/test patients. New subjects
-   are split with seed 42.
+5. **Splits**: patient-level, from the shared held-out lists `/opt/data/mimic/subject_splits/{val,test}_subjects.csv`
+   (the val/test subjects of the ECG-lab-test splits, created by `datasets/subject_splits.py`). Subjects in
+   those lists go to val/test, all others to train, so a CLIP-pretrained ECG encoder never sees
+   lab-test val/test patients.
 
 Result (24h window):
 
 | split | pairs | ECGs | CXR studies (samples) | subjects |
 |---|---|---|---|---|
-| train | 119,851 | 96,179 | 76,499 | 31,384 |
-| val | 25,521 | 20,718 | 16,298 | 6,802 |
-| test | 25,953 | 20,839 | 16,613 | 6,760 |
+| train | 128,625 | 104,564 | 83,198 | 36,812 |
+| val | 21,170 | 16,540 | 12,971 | 4,088 |
+| test | 21,530 | 16,632 | 13,241 | 4,046 |
 
 Median |ECG−CXR| = 3.5h. Closest ECG within 1h / 6h / 24h: 39k / 84k / 109k studies.
 
@@ -69,7 +70,7 @@ Median |ECG−CXR| = 3.5h. Closest ECG within 1h / 6h / 24h: 39k / 84k / 109k st
 
 Each epoch, `ECGCXRLabelsDataset` (closest ECG per CXR study, ECG only) trains a fresh linear probe on
 the frozen ECG embedding to predict the paired CXR's CheXpert findings with a direct ECG correlate, the
-heart-failure group: **Cardiomegaly, Pleural Effusion, Edema** (val prevalence 18.9% / 19.7% / 13.1%).
+heart-failure group: **Cardiomegaly, Pleural Effusion, Edema** (val prevalence 22.1% / 23.6% / 15.9%).
 Positive → 1, negative/not mentioned → 0, uncertain → masked out of the loss and the metric. The macro ROC-AUC
 over the three (`Online Eval/Valid_ROC-AUC`) is used to pick the best checkpoint, as in the other modalities.
 Per-finding AUCs are logged too: `Online Eval/Valid_ROC-AUC/<finding>` per probe epoch, and

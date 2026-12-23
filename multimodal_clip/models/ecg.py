@@ -14,16 +14,16 @@ class ECGEncoder(nn.Module):
         super().__init__()
         self.size = size
         if size == 'base':
-            self.model = otis_base(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, global_pool=True)
+            self.model = otis_base(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, attention_sink=True)  # feature = normed CLS token
             self.projector = nn.Linear(192, embedding_dim)
         elif size == 'small':
-            self.model = otis_small(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, global_pool=True)
+            self.model = otis_small(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, attention_sink=True)  # feature = normed CLS token
             self.projector = nn.Linear(256, embedding_dim)
         elif size == 'large':
-            self.model = otis_large(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, global_pool=True)
+            self.model = otis_large(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, attention_sink=True)  # feature = normed CLS token
             self.projector = nn.Linear(320, embedding_dim)
         elif size == 'huge':
-            self.model = otis_huge(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, global_pool=True)
+            self.model = otis_huge(input_size=(1, 12, 5000), patch_size=(1, 24), num_register_tokens=4, num_classes=0, attention_sink=True)  # feature = normed CLS token
             self.projector = nn.Linear(448, embedding_dim)
         else:
             raise ValueError(f"Unknown size: {size}")

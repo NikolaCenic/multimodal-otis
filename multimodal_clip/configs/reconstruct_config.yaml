@@ -3,7 +3,7 @@ model:
   ecg_model_size: base
 
 train:
-  epochs: 20
+  epochs: 6
   batch_size: 96
   accumulate_steps: 1
   lr: 3e-5
